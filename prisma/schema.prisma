@@ -1,0 +1,185 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Market {
+  id                String      @id @default(cuid())
+  marketId          BigInt      @unique
+  question          String
+  outcomes          String[]
+  category          String
+  marketType        MarketType
+  status            MarketStatus @default(PENDING)
+  
+  createdAt         DateTime    @default(now())
+  endTime           DateTime
+  activatedAt       DateTime?
+  resolvedAt        DateTime?
+  
+  collateralToken   String
+  totalVolume       Decimal     @default(0) @db.Decimal(36, 18)
+  totalLiquidity    Decimal     @default(0) @db.Decimal(36, 18)
+  
+  creatorAddress    String?
+  creatorFees       Decimal     @default(0) @db.Decimal(36, 18)
+  
+  description       String?
+  imageUrl          String?
+  ipfsHash          String?
+  
+  resolved          Boolean     @default(false)
+  winningOutcome    Int?
+  
+  trades            Trade[]
+  orders            Order[]
+  priceHistory      PriceHistory[]
+  
+  @@index([status])
+  @@index([category])
+  @@index([marketType])
+  @@index([creatorAddress])
+}
+
+enum MarketType {
+  TRADITIONAL
+  USER_CREATED
+}
+
+enum MarketStatus {
+  PENDING
+  ACTIVE
+  CLOSED
+  RESOLVED
+  CANCELLED
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  orderId         BigInt      @unique
+  marketId        BigInt
+  market          Market      @relation(fields: [marketId], references: [marketId])
+  
+  traderAddress   String
+  side            OrderSide
+  outcomeIndex    Int
+  price           Int
+  amount          Decimal     @db.Decimal(36, 18)
+  filled          Decimal     @default(0) @db.Decimal(36, 18)
+  status          OrderStatus @default(OPEN)
+  
+  createdAt       DateTime    @default(now())
+  expirationTime  DateTime?
+  
+  @@index([marketId])
+  @@index([traderAddress])
+  @@index([status])
+  @@index([marketId, outcomeIndex, side, price])
+}
+
+enum OrderSide {
+  BUY
+  SELL
+}
+
+enum OrderStatus {
+  OPEN
+  PARTIALLY_FILLED
+  FILLED
+  CANCELLED
+}
+
+model Trade {
+  id              String      @id @default(cuid())
+  marketId        BigInt
+  market          Market      @relation(fields: [marketId], references: [marketId])
+  
+  buyerAddress    String
+  sellerAddress   String
+  outcomeIndex    Int
+  price           Int
+  amount          Decimal     @db.Decimal(36, 18)
+  fee             Decimal     @db.Decimal(36, 18)
+  
+  executedAt      DateTime    @default(now())
+  txHash          String      @unique
+  
+  @@index([marketId])
+  @@index([buyerAddress])
+  @@index([sellerAddress])
+  @@index([executedAt])
+}
+
+model PriceHistory {
+  id              String      @id @default(cuid())
+  marketId        BigInt
+  market          Market      @relation(fields: [marketId], references: [marketId])
+  
+  outcomeIndex    Int
+  price           Int
+  timestamp       DateTime    @default(now())
+  
+  @@index([marketId, outcomeIndex])
+  @@index([timestamp])
+}
+
+model User {
+  address         String      @id
+  username        String?     @unique
+  bio             String?
+  avatar          String?
+  
+  totalMarketsCreated  Int     @default(0)
+  totalFeesEarned      Decimal @default(0) @db.Decimal(36, 18)
+  totalVolume          Decimal @default(0) @db.Decimal(36, 18)
+  
+  createdAt       DateTime    @default(now())
+  lastSeenAt      DateTime    @default(now())
+  
+  @@index([username])
+}
+
+model LiquidityPosition {
+  id              String      @id @default(cuid())
+  marketId        BigInt
+  providerAddress String
+  
+  amountDeposited Decimal     @db.Decimal(36, 18)
+  lpTokens        Decimal     @db.Decimal(36, 18)
+  
+  depositedAt     DateTime    @default(now())
+  withdrawnAt     DateTime?
+  
+  feesEarned      Decimal     @default(0) @db.Decimal(36, 18)
+  
+  @@index([marketId])
+  @@index([providerAddress])
+}
+
+model Notification {
+  id              String      @id @default(cuid())
+  userAddress     String
+  type            NotificationType
+  
+  title           String
+  message         String
+  data            Json?
+  
+  read            Boolean     @default(false)
+  sentAt          DateTime    @default(now())
+  
+  @@index([userAddress, read])
+  @@index([sentAt])
+}
+
+enum NotificationType {
+  TRADE_EXECUTED
+  ORDER_FILLED
+  MARKET_RESOLVED
+  CREATOR_FEE_EARNED
+  PRICE_ALERT
+}
